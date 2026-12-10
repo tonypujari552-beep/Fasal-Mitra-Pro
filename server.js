@@ -8,10 +8,11 @@ import { fileURLToPath } from "node:url";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Render proxy configuration
+const MODEL = "gemini-3.8-flash";
+
+// Render configuration
 app.set("trust proxy", 1);
 
 // Security
@@ -26,46 +27,42 @@ app.use(express.static(
 ));
 
 // Rate limiting
-const limiter = rateLimit({
+app.use("/api", rateLimit({
   windowMs: 60 * 1000,
   limit: 20,
-  standardHeaders: "draft-7",
+  standardHeaders: true,
   legacyHeaders: false
-});
+}));
 
-app.use("/api", limiter);
-
-// Gemini configuration
-const GEMINI_MODEL = "gemini-3.8-flash";
-
-let ai = null;
+// Gemini client
+let aiClient;
 
 function getAI() {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const key = process.env.GEMINI_API_KEY?.trim();
 
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is missing");
+  if (!key) {
+    throw new Error("GEMINI_API_KEY_MISSING");
   }
 
-  if (!ai) {
-    ai = new GoogleGenAI({
-      apiKey: apiKey
+  if (!aiClient) {
+    aiClient = new GoogleGenAI({
+      apiKey: key
     });
   }
 
-  return ai;
+  return aiClient;
 }
 
 // Health check
 app.get("/api/health", (req, res) => {
   res.json({
-    status: "ok",
+    status: "online",
     app: "Fasal Mitra Pro",
-    model: GEMINI_MODEL
+    model: MODEL
   });
 });
 
-// AI chat
+// Farming AI
 app.post("/api/chat", async (req, res) => {
   try {
     const { message, language = "Hindi" } = req.body || {};
@@ -76,7 +73,7 @@ app.post("/api/chat", async (req, res) => {
       message.length > 5000
     ) {
       return res.status(400).json({
-        error: "Please enter a valid farming question."
+        error: "Please enter a valid question."
       });
     }
 
@@ -89,72 +86,72 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    const client = getAI();
+    const ai = getAI();
 
     const prompt = `
-You are Fasal Mitra Pro, an intelligent agricultural
-assistant designed to help Indian farmers.
+You are Fasal Mitra Pro, an agricultural
+assistant for Indian farmers.
 
-IMPORTANT INSTRUCTIONS:
+LANGUAGE: ${language}
 
-1. Always answer in ${language}.
-2. Understand the farmer's question before answering.
-3. Give simple, practical and clear farming guidance.
-4. Use locally understandable agricultural terminology.
-5. Explain possible causes of crop problems.
-6. Suggest safe and practical preventive measures.
-7. Never invent pesticide or fertilizer dosages.
-8. Do not claim certainty when a diagnosis is uncertain.
-9. Ask for crop details or photos when necessary.
-10. Keep answers easy for farmers to understand.
+Instructions:
+- Always answer in the requested language.
+- Support Hindi, English, Kannada and other
+  languages supported by the model.
+- Understand the crop and farming problem.
+- Give clear and practical farming guidance.
+- Explain possible causes of crop problems.
+- Suggest safe prevention methods.
+- Never invent pesticide or fertilizer dosages.
+- Never give an uncertain diagnosis as fact.
+- Ask for missing information when necessary.
+- Do not invent government schemes or prices.
+- Use simple language that farmers understand.
 
-Farmer's question:
+FARMER QUESTION:
 ${message.trim()}
 `;
 
-    const response = await client.models.generateContent({
-      model: GEMINI_MODEL,
+    const response = await ai.models.generateContent({
+      model: MODEL,
       contents: prompt
     });
 
     const reply = response.text;
 
     if (!reply || !reply.trim()) {
-      throw new Error("Gemini returned an empty response");
+      throw new Error("EMPTY_AI_RESPONSE");
     }
 
     return res.json({
       success: true,
       reply: reply.trim(),
-      language: language,
-      model: GEMINI_MODEL
+      language,
+      model: MODEL
     });
 
   } catch (error) {
-    // Detailed server-side debugging
-    console.error("========== GEMINI ERROR ==========");
-    console.error("Message:", error.message);
-    console.error("Status:", error.status || "Unknown");
-    console.error("Code:", error.code || "Unknown");
-    console.error("===================================");
+    console.error("FASAL MITRA ERROR:", {
+      message: error.message,
+      status: error.status,
+      code: error.code
+    });
 
-    const status = Number(error.status || error.statusCode);
-
-    if (error.message?.includes("GEMINI_API_KEY is missing")) {
+    if (error.message === "GEMINI_API_KEY_MISSING") {
       return res.status(503).json({
-        error: "Gemini API key is not configured."
+        error: "Gemini API key is missing."
       });
     }
 
-    if (status === 429) {
+    if (error.status === 401 || error.status === 403) {
+      return res.status(502).json({
+        error: "Gemini API authentication failed."
+      });
+    }
+
+    if (error.status === 429) {
       return res.status(429).json({
-        error: "AI request limit reached. Please try again later."
-      });
-    }
-
-    if (status === 503 || status === 504) {
-      return res.status(503).json({
-        error: "AI service is temporarily busy. Please try again."
+        error: "AI request limit reached. Try later."
       });
     }
 
@@ -164,7 +161,7 @@ ${message.trim()}
   }
 });
 
-// Frontend
+// Frontend route
 app.get("*", (req, res) => {
   res.sendFile(
     path.join(__dirname, "public", "index.html")
@@ -173,10 +170,11 @@ app.get("*", (req, res) => {
 
 // Start server
 app.listen(PORT, () => {
-  console.log("================================");
-  console.log("Fasal Mitra Pro is running");
-  console.log("Port:", PORT);
-  console.log("Gemini Model:", GEMINI_MODEL);
-  console.log("================================");
+  console.log("FASAL MITRA PRO STARTED");
+  console.log("PORT:", PORT);
+  console.log("MODEL:", MODEL);
+  console.log(
+    "API KEY:",
+    process.env.GEMINI_API_KEY ? "CONFIGURED" : "MISSING"
+  );
 });
-
