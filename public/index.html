@@ -1,0 +1,121 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#eaf7e9">
+<title>Fasal Mitra Pro</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f4faf2;color:#193b25}
+header{background:#e5f4df;padding:20px;border-bottom:1px solid #d5e8d0}
+.brand{font-size:23px;font-weight:800;color:#246b38}
+header p{margin:7px 0 0;color:#55745b;font-size:13px}
+main{max-width:760px;margin:auto;padding:20px}
+.hero{background:#e4f3df;border-radius:22px;padding:24px;margin-bottom:20px}
+.hero h1{font-size:28px;margin:0 0 10px}
+.hero p{line-height:1.6;color:#52705a}
+.card{background:white;border:1px solid #e1ecdd;border-radius:18px;padding:20px;margin-bottom:16px;box-shadow:0 5px 18px #193b2508}
+label{display:block;font-weight:700;margin-bottom:9px}
+select,textarea{width:100%;padding:13px;border:1px solid #d6e5d2;border-radius:12px;background:#fbfefa;font:inherit;color:#193b25}
+textarea{min-height:120px;resize:vertical}
+button{border:0;background:#287b40;color:white;border-radius:12px;padding:14px 20px;font-size:15px;font-weight:700;cursor:pointer;width:100%;margin-top:13px}
+button:disabled{opacity:.6}
+#answer{white-space:pre-wrap;line-height:1.7;color:#294a30}
+.status{font-size:13px;color:#65806a;margin-top:12px}
+footer{text-align:center;padding:25px;color:#718674;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+<div class="brand">🌱 Fasal Mitra Pro</div>
+<p>Your intelligent farming companion</p>
+</header>
+
+<main>
+<section class="hero">
+<h1>Smart Farming Starts Here</h1>
+<p>Ask your farming questions and get AI-powered guidance about crops, soil, irrigation, pests and plant care.</p>
+</section>
+
+<section class="card">
+<label for="language">Choose your language</label>
+<select id="language">
+<option>Hindi</option>
+<option>English</option>
+<option>Kannada</option>
+<option>Marathi</option>
+<option>Telugu</option>
+<option>Tamil</option>
+<option>Malayalam</option>
+<option>Gujarati</option>
+<option>Punjabi</option>
+<option>Bengali</option>
+<option>Odia</option>
+<option>Assamese</option>
+<option>Urdu</option>
+</select>
+</section>
+
+<section class="card">
+<label for="question">What do you want to know about farming?</label>
+<textarea id="question" placeholder="Example: My tomato plants have yellow leaves. What should I do?"></textarea>
+<button id="ask">Ask Fasal Mitra</button>
+<p class="status" id="status">Ready to help you.</p>
+</section>
+
+<section class="card">
+<h3>Farming Assistant</h3>
+<div id="answer">Your answer will appear here.</div>
+</section>
+</main>
+
+<footer>Fasal Mitra Pro · Smart Farming for Everyone</footer>
+
+<script>
+const askButton = document.getElementById("ask");
+const question = document.getElementById("question");
+const language = document.getElementById("language");
+const answer = document.getElementById("answer");
+const statusText = document.getElementById("status");
+
+askButton.addEventListener("click", async () => {
+  const message = question.value.trim();
+
+  if (!message) {
+    statusText.textContent = "Please enter your farming question.";
+    return;
+  }
+
+  askButton.disabled = true;
+  statusText.textContent = "Getting your farming guidance...";
+  answer.textContent = "";
+
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        message,
+        language: language.value
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Something went wrong.");
+    }
+
+    answer.textContent = data.reply;
+    statusText.textContent = "Answer received successfully.";
+  } catch (error) {
+    statusText.textContent = error.message;
+  } finally {
+    askButton.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
